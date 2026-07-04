@@ -1,7 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { isOAuthProvider } from "@/lib/auth/oauth";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthState = { error: string } | null;
@@ -38,4 +40,30 @@ export async function signUp(
   if (error) return { error: error.message };
   // Local dev has email confirmations disabled, so the session is active now.
   redirect("/dashboard");
+}
+
+export async function signInWithProvider(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const provider = formData.get("provider");
+  if (!isOAuthProvider(provider)) {
+    return { error: "Unsupported sign-in provider." };
+  }
+
+  // The provider must send the browser back to a URL Supabase allow-lists.
+  // Derive it from the request origin (present on Server Action POSTs) so the
+  // same code works across local, preview, and production.
+  const origin = (await headers()).get("origin");
+  if (!origin) return { error: "Could not determine the site origin." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: `${origin}/auth/callback` },
+  });
+
+  if (error) return { error: error.message };
+  if (!data.url) return { error: "Could not start social sign-in." };
+  redirect(data.url);
 }
