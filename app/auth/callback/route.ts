@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 
-import { safeInternalPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -12,7 +11,6 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = safeInternalPath(searchParams.get("next"), "/dashboard");
 
   const loginWithError = (message: string) =>
     NextResponse.redirect(
@@ -35,5 +33,5 @@ export async function GET(request: Request) {
   const isLocal = process.env.NODE_ENV === "development";
   const base = !isLocal && forwardedHost ? `https://${forwardedHost}` : origin;
 
-  return NextResponse.redirect(`${base}${next}`);
+  return NextResponse.redirect(`${base}/dashboard`);
 }
