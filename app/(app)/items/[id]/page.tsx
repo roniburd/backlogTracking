@@ -1,20 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
 import { AuditTimeline, type TimelineEntry } from "@/components/audit-timeline";
 import { CommentThread, type ThreadComment } from "@/components/comment-thread";
-import { WorkItemForm } from "@/components/work-item-form";
+import { ItemDetailPanel } from "@/components/item-detail-panel";
+import { ItemSummary } from "@/components/item-summary";
+import { Button } from "@/components/ui/button";
 import {
   deleteWorkItem,
   duplicateWorkItem,
   updateWorkItem,
 } from "@/lib/actions/work-items";
 import { getLookups } from "@/lib/data/lookups";
-import { profileName } from "@/lib/format";
+import { profileName, truncate } from "@/lib/format";
+import { buildItemSummary } from "@/lib/item-summary";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function EditItemPage({
+export default async function ItemDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -53,6 +55,25 @@ export default async function EditItemPage({
   const statusMap: Record<string, string> = Object.fromEntries(
     lookups.statuses.map((s) => [s.id, s.label]),
   );
+  const labelNameMap: Record<string, string> = Object.fromEntries(
+    lookups.labels.map((l) => [l.id, l.name]),
+  );
+
+  const labelIds = (itemLabels ?? []).map((l) => l.label_id);
+
+  const summaryRows = buildItemSummary(
+    {
+      status_id: item.status_id,
+      pm_owner: item.pm_owner,
+      tech_lead_owner: item.tech_lead_owner,
+      sdm_owner: item.sdm_owner,
+      target_date: item.target_date,
+      date_type: item.date_type,
+      stack_rank: item.stack_rank,
+      labelIds,
+    },
+    { statusMap, profileMap, labelMap: labelNameMap },
+  );
 
   const threadComments: ThreadComment[] = (comments ?? []).map((c) => ({
     id: c.id,
@@ -73,9 +94,9 @@ export default async function EditItemPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Edit work item</h1>
-        <div className="flex items-center gap-4">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-xl font-semibold">{truncate(item.description, 80)}</h1>
+        <div className="flex shrink-0 items-center gap-4">
           <form action={duplicateWorkItem.bind(null, id)}>
             <Button type="submit" variant="outline" size="sm">
               Duplicate
@@ -90,8 +111,13 @@ export default async function EditItemPage({
         </div>
       </div>
 
-      <WorkItemForm
-        action={updateWorkItem.bind(null, id)}
+      <ItemDetailPanel
+        // Remount when the item changes so a successful save (which redirects
+        // back to this same URL — a soft nav that would otherwise preserve the
+        // panel's `editing` state) returns to the read-only summary. updated_at
+        // is bumped by the work_items_timestamps trigger on every update.
+        key={item.updated_at}
+        summary={<ItemSummary description={item.description} rows={summaryRows} />}
         statuses={lookups.statuses}
         profiles={lookups.profiles}
         labels={lookups.labels}
@@ -104,9 +130,10 @@ export default async function EditItemPage({
           target_date: item.target_date,
           date_type: item.date_type,
           stack_rank: item.stack_rank,
-          labelIds: (itemLabels ?? []).map((l) => l.label_id),
+          labelIds,
         }}
-        submitLabel="Save changes"
+        action={updateWorkItem.bind(null, id)}
+        deleteAction={deleteWorkItem.bind(null, id)}
       />
 
       <div className="grid gap-8 border-t pt-6 md:grid-cols-2">
@@ -119,14 +146,6 @@ export default async function EditItemPage({
             profileMap={profileMap}
           />
         </section>
-      </div>
-
-      <div className="border-t pt-4">
-        <form action={deleteWorkItem.bind(null, id)}>
-          <Button type="submit" variant="destructive" size="sm">
-            Delete item
-          </Button>
-        </form>
       </div>
     </div>
   );
