@@ -13,12 +13,13 @@ export type ItemSummaryInput = {
   target_date: string | null;
   date_type: string | null;
   stack_rank: number | null;
-  labelNames: string[];
+  labelIds: string[];
 };
 
 export type SummaryMaps = {
   statusMap: Record<string, string>;
   profileMap: Record<string, string>;
+  labelMap: Record<string, string>;
 };
 
 export type SummaryRow = { label: string; value: string };
@@ -73,7 +74,14 @@ export function buildItemSummary(
     },
     {
       label: "Labels",
-      value: item.labelNames.length ? item.labelNames.join(", ") : "None",
+      value: (() => {
+        // Resolve ids to names here so orphaned labels (a label deleted while
+        // still referenced) are dropped rather than rendered blank.
+        const names = item.labelIds
+          .map((id) => maps.labelMap[id])
+          .filter((n): n is string => Boolean(n));
+        return names.length ? names.join(", ") : "None";
+      })(),
     },
     {
       label: "Stack rank",

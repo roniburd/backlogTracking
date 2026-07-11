@@ -55,9 +55,6 @@ export default async function ItemDetailPage({
   );
 
   const labelIds = (itemLabels ?? []).map((l) => l.label_id);
-  const labelNames = labelIds
-    .map((lid) => labelNameMap[lid])
-    .filter((n): n is string => Boolean(n));
 
   const summaryRows = buildItemSummary(
     {
@@ -68,9 +65,9 @@ export default async function ItemDetailPage({
       target_date: item.target_date,
       date_type: item.date_type,
       stack_rank: item.stack_rank,
-      labelNames,
+      labelIds,
     },
-    { statusMap, profileMap },
+    { statusMap, profileMap, labelMap: labelNameMap },
   );
 
   const threadComments: ThreadComment[] = (comments ?? []).map((c) => ({
@@ -103,6 +100,11 @@ export default async function ItemDetailPage({
       </div>
 
       <ItemDetailPanel
+        // Remount when the item changes so a successful save (which redirects
+        // back to this same URL — a soft nav that would otherwise preserve the
+        // panel's `editing` state) returns to the read-only summary. updated_at
+        // is bumped by the work_items_timestamps trigger on every update.
+        key={item.updated_at}
         summary={<ItemSummary description={item.description} rows={summaryRows} />}
         statuses={lookups.statuses}
         profiles={lookups.profiles}

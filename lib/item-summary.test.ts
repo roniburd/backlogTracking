@@ -5,6 +5,7 @@ import { buildItemSummary } from "@/lib/item-summary";
 const maps = {
   statusMap: { s1: "In progress" },
   profileMap: { p1: "Ada Lovelace", p2: "Alan Turing" },
+  labelMap: { l1: "backend", l2: "urgent" },
 };
 
 describe("buildItemSummary", () => {
@@ -18,7 +19,7 @@ describe("buildItemSummary", () => {
         target_date: "2026-08-15",
         date_type: "ECD",
         stack_rank: 3,
-        labelNames: ["backend", "urgent"],
+        labelIds: ["l1", "l2"],
       },
       maps,
     );
@@ -57,7 +58,7 @@ describe("buildItemSummary", () => {
         target_date: null,
         date_type: null,
         stack_rank: null,
-        labelNames: [],
+        labelIds: [],
       },
       maps,
     );
@@ -79,12 +80,48 @@ describe("buildItemSummary", () => {
         target_date: "2026-01-09",
         date_type: null,
         stack_rank: null,
-        labelNames: [],
+        labelIds: [],
       },
       maps,
     );
     const date = rows.find((r) => r.label === "Target date")!.value;
     expect(date).toContain("2026");
     expect(date).not.toContain("(");
+  });
+
+  it("drops label ids that no longer resolve to a name", () => {
+    const rows = buildItemSummary(
+      {
+        status_id: null,
+        pm_owner: null,
+        tech_lead_owner: null,
+        sdm_owner: null,
+        target_date: null,
+        date_type: null,
+        stack_rank: null,
+        labelIds: ["l1", "deleted-label", "l2"],
+      },
+      maps,
+    );
+    // "deleted-label" isn't in labelMap and must not render as a blank chip.
+    expect(rows).toContainEqual({ label: "Labels", value: "backend, urgent" });
+  });
+
+  it("labels a referenced-but-missing status or owner as Unknown", () => {
+    const rows = buildItemSummary(
+      {
+        status_id: "gone",
+        pm_owner: "ghost",
+        tech_lead_owner: null,
+        sdm_owner: null,
+        target_date: null,
+        date_type: null,
+        stack_rank: null,
+        labelIds: [],
+      },
+      maps,
+    );
+    expect(rows).toContainEqual({ label: "Status", value: "Unknown" });
+    expect(rows).toContainEqual({ label: "PM", value: "Unknown" });
   });
 });
