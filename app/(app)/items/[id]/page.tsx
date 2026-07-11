@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
 import { AuditTimeline, type TimelineEntry } from "@/components/audit-timeline";
 import { CommentThread, type ThreadComment } from "@/components/comment-thread";
-import { WorkItemForm } from "@/components/work-item-form";
+import { ItemDetailPanel } from "@/components/item-detail-panel";
+import { ItemSummary } from "@/components/item-summary";
 import { deleteWorkItem, updateWorkItem } from "@/lib/actions/work-items";
 import { getLookups } from "@/lib/data/lookups";
-import { profileName } from "@/lib/format";
+import { profileName, truncate } from "@/lib/format";
+import { buildItemSummary } from "@/lib/item-summary";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function EditItemPage({
+export default async function ItemDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -49,6 +50,28 @@ export default async function EditItemPage({
   const statusMap: Record<string, string> = Object.fromEntries(
     lookups.statuses.map((s) => [s.id, s.label]),
   );
+  const labelNameMap: Record<string, string> = Object.fromEntries(
+    lookups.labels.map((l) => [l.id, l.name]),
+  );
+
+  const labelIds = (itemLabels ?? []).map((l) => l.label_id);
+  const labelNames = labelIds
+    .map((lid) => labelNameMap[lid])
+    .filter((n): n is string => Boolean(n));
+
+  const summaryRows = buildItemSummary(
+    {
+      status_id: item.status_id,
+      pm_owner: item.pm_owner,
+      tech_lead_owner: item.tech_lead_owner,
+      sdm_owner: item.sdm_owner,
+      target_date: item.target_date,
+      date_type: item.date_type,
+      stack_rank: item.stack_rank,
+      labelNames,
+    },
+    { statusMap, profileMap },
+  );
 
   const threadComments: ThreadComment[] = (comments ?? []).map((c) => ({
     id: c.id,
@@ -69,18 +92,18 @@ export default async function EditItemPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Edit work item</h1>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-xl font-semibold">{truncate(item.description, 80)}</h1>
         <Link
           href="/items"
-          className="text-sm text-muted-foreground hover:text-foreground"
+          className="shrink-0 text-sm text-muted-foreground hover:text-foreground"
         >
           Back to items
         </Link>
       </div>
 
-      <WorkItemForm
-        action={updateWorkItem.bind(null, id)}
+      <ItemDetailPanel
+        summary={<ItemSummary description={item.description} rows={summaryRows} />}
         statuses={lookups.statuses}
         profiles={lookups.profiles}
         labels={lookups.labels}
@@ -93,9 +116,10 @@ export default async function EditItemPage({
           target_date: item.target_date,
           date_type: item.date_type,
           stack_rank: item.stack_rank,
-          labelIds: (itemLabels ?? []).map((l) => l.label_id),
+          labelIds,
         }}
-        submitLabel="Save changes"
+        action={updateWorkItem.bind(null, id)}
+        deleteAction={deleteWorkItem.bind(null, id)}
       />
 
       <div className="grid gap-8 border-t pt-6 md:grid-cols-2">
@@ -108,14 +132,6 @@ export default async function EditItemPage({
             profileMap={profileMap}
           />
         </section>
-      </div>
-
-      <div className="border-t pt-4">
-        <form action={deleteWorkItem.bind(null, id)}>
-          <Button type="submit" variant="destructive" size="sm">
-            Delete item
-          </Button>
-        </form>
       </div>
     </div>
   );
