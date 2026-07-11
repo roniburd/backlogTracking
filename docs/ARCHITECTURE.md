@@ -74,6 +74,26 @@ the database, so RLS evaluates against the real user.
   used only for trusted backend tasks (admin jobs, migrations, system processes)
   — **never** for user-initiated requests. Treating it as a convenience is how
   data leaks and authorization holes get introduced.
+- **Identity lives in `auth.users`; `profiles` mirrors it.** `auth.users` owns a
+  user's email and password — change email through `auth.updateUser`, never by
+  writing the `profiles` row directly (the column grant only lets a user update
+  their own `full_name`). `profiles.email` is a *denormalized copy* the read
+  paths join against (the items view, owner columns); SECURITY DEFINER triggers
+  keep it in sync — `handle_new_user` on signup, `sync_profile_email` on a
+  confirmed email change. If you add a path that needs the user's email, read the
+  profile copy and trust the triggers to keep it current.
+- **Social login is OAuth via Supabase.** The sign-in page offers a fixed set of
+  providers (Google, GitHub, Microsoft/`azure`, Apple), listed once in
+  `lib/auth/oauth.ts` — the single source of truth the UI renders and the sign-in
+  action validates against. Initiation is a Server Action
+  (`signInWithProvider`): it calls `signInWithOAuth` with a `redirectTo` of
+  `${origin}/auth/callback` and redirects the browser to the provider. The
+  return trip lands on the `app/auth/callback` **route handler** (a third-party
+  callback, so a route handler, not an action), which exchanges the one-time
+  `code` for a session and forwards on. `handle_new_user` provisions the
+  `profiles` row for OAuth users exactly as it does for email signups. Providers
+  are enabled in the Supabase dashboard for hosted environments; `config.toml`
+  holds disabled-by-default blocks with `env(...)` credentials for local use.
 
 ## Database changes (migrations)
 

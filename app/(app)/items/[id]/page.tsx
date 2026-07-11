@@ -5,7 +5,12 @@ import { AuditTimeline, type TimelineEntry } from "@/components/audit-timeline";
 import { CommentThread, type ThreadComment } from "@/components/comment-thread";
 import { ItemDetailPanel } from "@/components/item-detail-panel";
 import { ItemSummary } from "@/components/item-summary";
-import { deleteWorkItem, updateWorkItem } from "@/lib/actions/work-items";
+import { Button } from "@/components/ui/button";
+import {
+  deleteWorkItem,
+  duplicateWorkItem,
+  updateWorkItem,
+} from "@/lib/actions/work-items";
 import { getLookups } from "@/lib/data/lookups";
 import { profileName, truncate } from "@/lib/format";
 import { buildItemSummary } from "@/lib/item-summary";
@@ -91,12 +96,19 @@ export default async function ItemDetailPage({
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">{truncate(item.description, 80)}</h1>
-        <Link
-          href="/items"
-          className="shrink-0 text-sm text-muted-foreground hover:text-foreground"
-        >
-          Back to items
-        </Link>
+        <div className="flex shrink-0 items-center gap-4">
+          <form action={duplicateWorkItem.bind(null, id)}>
+            <Button type="submit" variant="outline" size="sm">
+              Duplicate
+            </Button>
+          </form>
+          <Link
+            href="/items"
+            className="text-sm text-muted-foreground hover:text-foreground"
+          >
+            Back to items
+          </Link>
+        </div>
       </div>
 
       <ItemDetailPanel

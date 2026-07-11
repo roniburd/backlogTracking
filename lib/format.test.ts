@@ -20,6 +20,12 @@ describe("profileName", () => {
       profileName({ full_name: "", email: "", id: "abcd1234ef5678" }),
     ).toBe("abcd1234");
   });
+
+  it("treats a whitespace-only name as absent", () => {
+    expect(
+      profileName({ full_name: "   ", email: "ada@x.io", id: "abcd1234ef" }),
+    ).toBe("ada@x.io");
+  });
 });
 
 describe("truncate", () => {

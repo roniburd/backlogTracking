@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowUpRightIcon } from "lucide-react";
 
 import {
   Table,
@@ -8,18 +9,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { InlineStatus } from "@/components/inline-status";
+import { InlineDate } from "@/components/inline-date";
+import { InlineLabels } from "@/components/inline-labels";
+import { InlineSelect, type InlineOption } from "@/components/inline-select";
+import { InlineText } from "@/components/inline-text";
+import {
+  RowSelectCheckbox,
+  SelectAllCheckbox,
+} from "@/components/items-selection";
 import { SortHeader } from "@/components/sort-header";
-import type { Status, WorkItemRow } from "@/lib/db";
-
-function fmtDate(d: string | null) {
-  if (!d) return "—";
-  return new Date(d + "T00:00:00").toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
+import { profileName } from "@/lib/format";
+import type { Label, Profile, Status, WorkItemRow } from "@/lib/db";
+import type { OwnerField } from "@/lib/inline-edit";
 
 function relativeDays(iso: string | null) {
   if (!iso) return "—";
@@ -31,18 +32,53 @@ function relativeDays(iso: string | null) {
   return `${Math.floor(days / 30)} mo ago`;
 }
 
+/** Zip the view's parallel label_ids/label_names arrays back into objects. */
+function rowLabels(r: WorkItemRow): Pick<Label, "id" | "name">[] {
+  const ids = r.label_ids ?? [];
+  const names = r.label_names ?? [];
+  return ids.map((id, i) => ({ id, name: names[i] ?? id }));
+}
+
 export function ItemsTable({
   rows,
   statuses,
+  profiles,
+  labels,
 }: {
   rows: WorkItemRow[];
   statuses: Status[];
+  profiles: Profile[];
+  labels: Label[];
 }) {
+  const statusOptions: InlineOption[] = statuses.map((s) => ({
+    value: s.id,
+    label: s.label,
+    color: s.color,
+  }));
+  const ownerOptions: InlineOption[] = profiles.map((p) => ({
+    value: p.id,
+    label: profileName(p),
+  }));
+
+  const ownerCell = (r: WorkItemRow, field: OwnerField) => (
+    <InlineSelect
+      itemId={r.id!}
+      field={field}
+      value={r[field] ?? ""}
+      options={ownerOptions}
+      placeholder="Unassigned"
+      ariaLabel={field}
+    />
+  );
+
   return (
     <div className="overflow-x-auto rounded-md border">
       <Table>
         <TableHeader>
           <TableRow>
+            <TableHead className="w-10">
+              <SelectAllCheckbox />
+            </TableHead>
             <TableHead className="w-12">
               <SortHeader sortKey="rank" label="#" />
             </TableHead>
@@ -69,62 +105,65 @@ export function ItemsTable({
         <TableBody>
           {rows.map((r) => (
             <TableRow key={r.id}>
+              <TableCell>
+                <RowSelectCheckbox id={r.id!} />
+              </TableCell>
               <TableCell className="text-muted-foreground tabular-nums">
                 {r.stack_rank}
               </TableCell>
               <TableCell>
-                <Link
-                  href={`/items/${r.id}`}
-                  className="font-medium hover:underline"
-                >
-                  {r.description}
-                </Link>
-                {r.latest_update && (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {r.latest_update}
-                  </p>
-                )}
+                <div className="flex items-start gap-1">
+                  <div className="min-w-0 flex-1">
+                    <InlineText itemId={r.id!} value={r.description ?? ""} />
+                    {r.latest_update && (
+                      <p className="truncate px-1 text-xs text-muted-foreground">
+                        {r.latest_update}
+                      </p>
+                    )}
+                  </div>
+                  <Link
+                    href={`/items/${r.id}`}
+                    aria-label="Open item"
+                    className="mt-0.5 shrink-0 rounded p-1 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-ring/50"
+                  >
+                    <ArrowUpRightIcon className="size-4" />
+                  </Link>
+                </div>
               </TableCell>
               <TableCell>
-                <InlineStatus
+                <InlineSelect
                   itemId={r.id!}
-                  statusId={r.status_id}
+                  field="status"
+                  value={r.status_id ?? ""}
+                  options={statusOptions}
+                  placeholder="No status"
+                  ariaLabel="Status"
                   color={r.status_color}
-                  statuses={statuses}
+                  showDot
                 />
               </TableCell>
-              <TableCell className="text-muted-foreground">
-                {r.pm_name ?? r.pm_email ?? "—"}
+              <TableCell title={r.pm_email ?? undefined}>
+                {ownerCell(r, "pm_owner")}
               </TableCell>
-              <TableCell className="text-muted-foreground">
-                {r.tech_lead_name ?? r.tech_lead_email ?? "—"}
+              <TableCell title={r.tech_lead_email ?? undefined}>
+                {ownerCell(r, "tech_lead_owner")}
               </TableCell>
-              <TableCell className="text-muted-foreground">
-                {r.sdm_name ?? r.sdm_email ?? "—"}
-              </TableCell>
-              <TableCell className="text-muted-foreground">
-                {r.target_date ? (
-                  <span>
-                    {fmtDate(r.target_date)}
-                    {r.date_type && (
-                      <span className="ml-1 text-xs">({r.date_type})</span>
-                    )}
-                  </span>
-                ) : (
-                  "—"
-                )}
+              <TableCell title={r.sdm_email ?? undefined}>
+                {ownerCell(r, "sdm_owner")}
               </TableCell>
               <TableCell>
-                <div className="flex flex-wrap gap-1">
-                  {(r.label_names ?? []).map((name) => (
-                    <span
-                      key={name}
-                      className="rounded-full border px-1.5 py-0.5 text-xs text-muted-foreground"
-                    >
-                      {name}
-                    </span>
-                  ))}
-                </div>
+                <InlineDate
+                  itemId={r.id!}
+                  date={r.target_date}
+                  dateType={r.date_type}
+                />
+              </TableCell>
+              <TableCell>
+                <InlineLabels
+                  itemId={r.id!}
+                  selected={rowLabels(r)}
+                  catalog={labels}
+                />
               </TableCell>
               <TableCell
                 className="text-xs text-muted-foreground"
