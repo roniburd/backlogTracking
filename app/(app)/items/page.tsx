@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { FiltersBar } from "@/components/filters-bar";
+import { FiltersSidebar } from "@/components/filters-sidebar";
 import { ItemsTable } from "@/components/items-table";
 import {
   DownloadCsvButton,
@@ -71,40 +71,45 @@ export default async function ItemsPage({
         </Button>
       </div>
 
-      <SavedQueryBar
-        personal={personal}
-        team={team}
-        currentParams={filtersToParams(filters)}
-        isAdmin={profile?.is_admin ?? false}
-        currentUserId={profile?.id ?? ""}
-      />
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <FiltersSidebar
+          initial={filters}
+          statuses={lookups.statuses}
+          labels={lookups.labels}
+          profiles={lookups.profiles}
+          className="lg:w-72 lg:shrink-0"
+        />
 
-      <FiltersBar
-        initial={filters}
-        statuses={lookups.statuses}
-        labels={lookups.labels}
-        profiles={lookups.profiles}
-      />
-
-      <SelectionProvider rows={rows ?? []}>
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            {rows?.length ?? 0} item{rows?.length === 1 ? "" : "s"}
-          </p>
-          <DownloadCsvButton />
-        </div>
-
-        {!rows?.length ? (
-          <p className="text-sm text-muted-foreground">No items match.</p>
-        ) : (
-          <ItemsTable
-            rows={rows}
-            statuses={lookups.statuses}
-            profiles={lookups.profiles}
-            labels={lookups.labels}
+        <div className="min-w-0 flex-1 space-y-4">
+          <SavedQueryBar
+            personal={personal}
+            team={team}
+            currentParams={filtersToParams(filters)}
+            isAdmin={profile?.is_admin ?? false}
+            currentUserId={profile?.id ?? ""}
           />
-        )}
-      </SelectionProvider>
+
+          <SelectionProvider rows={rows ?? []}>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">
+                {rows?.length ?? 0} item{rows?.length === 1 ? "" : "s"}
+              </p>
+              <DownloadCsvButton />
+            </div>
+
+            {!rows?.length ? (
+              <p className="text-sm text-muted-foreground">No items match.</p>
+            ) : (
+              <ItemsTable
+                rows={rows}
+                statuses={lookups.statuses}
+                profiles={lookups.profiles}
+                labels={lookups.labels}
+              />
+            )}
+          </SelectionProvider>
+        </div>
+      </div>
     </div>
   );
 }

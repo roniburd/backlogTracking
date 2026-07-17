@@ -6,6 +6,7 @@ import { staleCutoff } from "@/lib/stale";
 
 export type Filters = {
   q: string; // free text over description
+  qNot: boolean; // true = description must NOT match q (EXCLUDES); false = contains
   statuses: string[]; // status ids
   pm: string; // pm_owner id
   tl: string; // tech_lead_owner id
@@ -19,6 +20,7 @@ export type Filters = {
 
 export const EMPTY_FILTERS: Filters = {
   q: "",
+  qNot: false,
   statuses: [],
   pm: "",
   tl: "",
@@ -44,6 +46,7 @@ function csv(v: string | string[] | undefined): string[] {
 export function parseFilters(sp: RawParams): Filters {
   return {
     q: str(sp.q),
+    qNot: str(sp.qnot) === "1",
     statuses: csv(sp.status),
     pm: str(sp.pm),
     tl: str(sp.tl),
@@ -60,6 +63,8 @@ export function parseFilters(sp: RawParams): Filters {
 export function filtersToParams(f: Filters): Record<string, string> {
   const p: Record<string, string> = {};
   if (f.q) p.q = f.q;
+  // `qnot` only means anything alongside a query, so drop it when q is empty.
+  if (f.q && f.qNot) p.qnot = "1";
   if (f.statuses.length) p.status = f.statuses.join(",");
   if (f.pm) p.pm = f.pm;
   if (f.tl) p.tl = f.tl;
@@ -82,7 +87,13 @@ export function hasActiveFilters(f: Filters): boolean {
  */
 export function applyFilters<T extends FilterableQuery>(query: T, f: Filters): T {
   let q = query;
-  if (f.q) q = q.ilike("description", `%${f.q}%`) as T;
+  if (f.q) {
+    q = (
+      f.qNot
+        ? q.not("description", "ilike", `%${f.q}%`)
+        : q.ilike("description", `%${f.q}%`)
+    ) as T;
+  }
   if (f.statuses.length) q = q.in("status_id", f.statuses) as T;
   if (f.pm) q = q.eq("pm_owner", f.pm) as T;
   if (f.tl) q = q.eq("tech_lead_owner", f.tl) as T;
@@ -103,6 +114,7 @@ export function applyFilters<T extends FilterableQuery>(query: T, f: Filters): T
 // Minimal structural type for the supabase PostgREST filter builder methods used above.
 type FilterableQuery = {
   ilike(column: string, pattern: string): FilterableQuery;
+  not(column: string, operator: string, value: string): FilterableQuery;
   in(column: string, values: readonly string[]): FilterableQuery;
   eq(column: string, value: string): FilterableQuery;
   or(filters: string): FilterableQuery;
@@ -111,3 +123,35 @@ type FilterableQuery = {
   lte(column: string, value: string): FilterableQuery;
   lt(column: string, value: string): FilterableQuery;
 };
+
+// --- Target-date range templates -------------------------------------------
+// Convenience presets the sidebar offers ("Last 30 days", …). They are pure
+// UI sugar: each writes the existing `from`/`to` fields, so the query, saved
+// queries, and CSV href need no new params or server-side range resolution.
+
+const DAY_MS = 86_400_000;
+
+/** UTC calendar day (YYYY-MM-DD) for a timestamp, matching `<input type=date>`. */
+function isoDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+export type DatePreset = { key: string; label: string; days: number };
+
+// Negative days look back from today; positive days look ahead.
+export const DATE_PRESETS: readonly DatePreset[] = [
+  { key: "last7", label: "Last 7 days", days: -7 },
+  { key: "last30", label: "Last 30 days", days: -30 },
+  { key: "last90", label: "Last 90 days", days: -90 },
+  { key: "next30", label: "Next 30 days", days: 30 },
+];
+
+/** Resolve a preset's day offset into an inclusive `from`/`to` target-date range. */
+export function presetRange(
+  days: number,
+  now: number = Date.now(),
+): { from: string; to: string } {
+  const today = isoDay(now);
+  const edge = isoDay(now + days * DAY_MS);
+  return days < 0 ? { from: edge, to: today } : { from: today, to: edge };
+}
