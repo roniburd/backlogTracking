@@ -123,6 +123,9 @@ export function FiltersSidebar({
       )}
     >
       <Section title="Search">
+        <Label htmlFor="q" className="sr-only">
+          Search descriptions
+        </Label>
         <Input
           id="q"
           value={f.q}
